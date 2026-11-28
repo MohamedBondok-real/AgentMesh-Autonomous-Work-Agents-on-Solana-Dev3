@@ -56,7 +56,7 @@ async def researcher(s):
 
 
 def clean_text(value):
-    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    value = re.sub(r"\s+", " ", str(value or "")).strip()
     return value[:650]
 
 
