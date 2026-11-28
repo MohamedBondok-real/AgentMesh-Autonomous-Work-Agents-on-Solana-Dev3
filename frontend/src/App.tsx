@@ -14,9 +14,10 @@ function inlineReport(text:string){
 function renderReport(markdown:string){
  return markdown.replace(/\\([#*_])/g,'$1').split(/\r?\n/).map((line,i)=>{
   if(!line.trim())return <div className="report-space" key={i}/>;
+  if(line.trim()==='•')return null;
   const heading=line.match(/^(#{1,3})\s+(.*)$/);
   if(heading){const level=heading[1].length;return level===1?<h2 className="report-h1" key={i}>{heading[2]}</h2>:level===2?<h3 className="report-h2" key={i}>{heading[2]}</h3>:<h4 className="report-h3" key={i}>{heading[2]}</h4>;}
-  if(line.startsWith('- '))return <div className="report-bullet" key={i}><span>•</span><div>{inlineReport(line.slice(2))}</div></div>;
+  if(line.startsWith('- ')||line.trim().startsWith('• '))return <div className="report-bullet" key={i}><span>•</span><div>{inlineReport(line.startsWith('- ')?line.slice(2):line.trim().slice(2))}</div></div>;
   return <p className="report-paragraph" key={i}>{inlineReport(line.trim())}</p>;
  });
 }
