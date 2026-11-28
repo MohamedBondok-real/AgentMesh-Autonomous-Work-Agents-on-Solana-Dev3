@@ -69,40 +69,47 @@ def clean_text(value, limit=500):
 
 TOPICS = [
     ("Payments and stablecoins", [
-        r"\bpayments?\b", r"\bstablecoins?\b", r"\bremittances?\b",
-        r"cross.border payments?", r"\bmerchant acceptance\b", r"\bpayouts?\b",
-        r"\bpayment settlement\b", r"\bmoney transfers?\b",
+        r"\bstablecoin payment(?:s| rails)?\b", r"\bcross.border payment(?:s)?\b",
+        r"\bmerchant (?:payment|checkout|acceptance)\b", r"\bremittance(?:s)?\b",
+        r"\bpayment settlement\b", r"\bpayout infrastructure\b",
+        r"\b(?:send|transfer) (?:USDC|USDT|stablecoins?)\b",
     ]),
     ("DeFi and on-chain markets", [
-        r"\bdefi\b", r"decentralized finance", r"\blending\b", r"\bborrowing\b",
-        r"\bliquidity pools?\b", r"\bswaps?\b", r"\bdecentralized exchanges?\b",
-        r"\bDEXs?\b", r"\bAMMs?\b", r"\bperpetuals?\b",
+        r"\bdecentralized exchanges?\b", r"\bDEXs?\b", r"\bautomated market makers?\b",
+        r"\bAMMs?\b", r"\bliquidity pools?\b", r"\b(?:lend|lending|borrow|borrowing) protocols?\b",
+        r"\bperpetual futures?\b", r"\bon.chain order books?\b",
+        r"\bswap tokens?\b", r"\bdecentralized finance applications?\b",
     ]),
     ("Real-world asset tokenization", [
-        r"\breal.world assets?\b", r"\bRWAs?\b", r"\btokeniz(?:e|ed|ation|ing)\b.{0,70}\b(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate)\b",
-        r"\b(tokenized|tokenised)\s+(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate)\b",
+        r"\btokeni[sz](?:ed|ation|ing)\s+(?:U\.?S\.?\s+)?(?:treasur(?:y|ies)|stocks?|shares?|bonds?|securities|money.market funds?|commodit(?:y|ies)|real estate)\b",
+        r"\b(?:real estate|treasury bills?|government bonds?|private credit)\s+(?:are |is )?tokeni[sz]ed\b",
+        r"\breal.world asset tokeni[sz]ation\b", r"\btokenized funds?\b",
     ]),
     ("NFTs and digital ownership", [
-        r"\bNFTs?\b", r"non.fungible tokens?", r"compressed NFTs?",
-        r"digital collectibles?", r"NFT marketplaces?",
+        r"\bcompressed NFTs?\b", r"\bNFT marketplaces?\b",
+        r"\bmint(?:ing)? NFTs?\b", r"\bdigital collectibles?\b",
+        r"\bNFTs? (?:are|can be) (?:minted|traded|bought|sold)\b",
     ]),
     ("DePIN and physical infrastructure", [
-        r"\bDePIN\b", r"decentralized physical infrastructure",
-        r"decentralized wireless networks?", r"distributed physical infrastructure",
-        r"decentralized mapping networks?",
+        r"\bDePIN\b", r"\bdecentralized wireless network\b",
+        r"\bdecentralized physical infrastructure\b", r"\bdecentralized mapping network\b",
+        r"\bcommunity.owned (?:wireless|physical) infrastructure\b",
+        r"\bHelium network\b", r"\bHivemapper\b",
     ]),
     ("Gaming and in-game assets", [
-        r"\bGameFi\b", r"\bblockchain gaming\b", r"\bon.chain games?\b",
-        r"\bin.game assets?\b", r"\bplay.to.earn\b",
+        r"\bblockchain gaming\b", r"\bon.chain games?\b",
+        r"\bin.game (?:items?|assets?|currencies)\b", r"\bweb3 games?\b",
+        r"\bgame assets? (?:are|can be) tradable\b",
     ]),
     ("Developer and network infrastructure", [
-        r"\bvalidators?\b", r"\bRPC nodes?\b", r"\bsmart contracts?\b",
-        r"\bdApps?\b", r"\bdeveloper tooling\b", r"\bnetwork infrastructure\b",
+        r"\bSolana validators?\b", r"\bRPC infrastructure\b", r"\bSolana RPC\b",
+        r"\bsmart.contract development\b", r"\bdeveloper tooling for Solana\b",
+        r"\bnetwork infrastructure\b", r"\bvalidator network\b",
     ]),
     ("Consumer, social and creator apps", [
-        r"\bsocial (?:apps?|networks?)\b", r"\bcreator (?:economy|tools|platforms?)\b",
-        r"\bconsumer applications?\b", r"\bon.chain social\b",
-        r"\bticketing\b", r"\bloyalty programs?\b",
+        r"\bon.chain social (?:apps?|networks?)\b", r"\bcreator (?:economy|monetization|platforms?)\b",
+        r"\bconsumer (?:apps?|applications?) built on Solana\b",
+        r"\bsocial (?:apps?|networks?) on Solana\b", r"\bticketing (?:platforms?|applications?)\b",
     ]),
 ]
 
@@ -152,13 +159,20 @@ async def analyst(s):
             title = clean_text(item.get("title") or "Untitled source", 180)
             url = item.get("url", "")
             sentences = analyst_evidence(item)
+            source_context = " ".join([title, url, item.get("description") or "", item.get("markdown") or ""]).lower()
+            if "solana" not in source_context:
+                continue
             for label, patterns in TOPICS:
-                matches = [sentence for sentence in sentences if topic_match(sentence, patterns)]
+                matches = [
+                    sentence for sentence in sentences
+                    if topic_match(sentence, patterns)
+                    and not re.search(r"\b(explore|discover|overview of|leading|top)\b.{0,100}\b(ecosystem|projects?|use cases?)\b", sentence, re.I)
+                ]
                 if not matches:
                     continue
                 # One strongest-looking excerpt per source/category prevents a
                 # verbose page from inflating the apparent amount of evidence.
-                excerpt = max(matches, key=len)
+                excerpt = min(matches, key=len)
                 groups[label].append({
                     "source_index": index,
                     "title": title,
@@ -285,7 +299,7 @@ async def reporter(s):
         f"{verification.get('note', '')}\n\n"
         "## Sources\n" + source_lines + "\n\n"
         "## Methodology and limitations\n"
-        "Rapid mode uses a local planner, bounded concurrent web searches, specific phrase matching in retrieved excerpts, "
+        "Rapid mode uses a local planner, four bounded topic-focused searches, Solana relevance gating, specific phrase matching in retrieved excerpts, "
         "and local URL/evidence-coverage checks. It does not require a generative-model API call. Phrase matching helps "
         "organize evidence but is not semantic fact verification. SHA-256 protects report integrity only; it does not prove "
         "factual correctness, source independence, or completeness."
