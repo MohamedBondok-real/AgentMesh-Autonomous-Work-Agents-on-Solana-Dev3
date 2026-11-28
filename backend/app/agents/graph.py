@@ -80,7 +80,7 @@ TOPICS = [
     ]),
     ("Real-world asset tokenization", [
         r"\breal.world assets?\b", r"\bRWAs?\b", r"\btokeniz(?:e|ed|ation|ing)\b.{0,70}\b(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate)\b",
-        r"\b(tokenized|tokenised)\s+(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate|assets?)\b",
+        r"\b(tokenized|tokenised)\s+(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate)\b",
     ]),
     ("NFTs and digital ownership", [
         r"\bNFTs?\b", r"non.fungible tokens?", r"compressed NFTs?",
