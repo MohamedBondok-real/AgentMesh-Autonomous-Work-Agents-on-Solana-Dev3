@@ -19,7 +19,7 @@ Frontend: `cd frontend && npm install`, copy `.env.example` to `.env`, then run 
 - `LLM_PROVIDER=gemini`: use Gemini; provide `GOOGLE_API_KEY` or `GEMINI_API_KEY`.
 - `LLM_PROVIDER=openai`: use OpenAI; provide `OPENAI_API_KEY`.
 - `LLM_PROVIDER=auto` (default): prefer Gemini when a Gemini key exists, otherwise use OpenAI.
-- `GEMINI_MODEL` defaults to `gemini-2.5-flash`; `OPENAI_MODEL` defaults to `gpt-4.1-mini`.
+- `GEMINI_MODEL` defaults to `gemini-3.8-flash`; `OPENAI_MODEL` defaults to `gpt-4.1-mini`.
 
 Gemini AI Studio has a free tier for eligible models, with limits that vary by model and can change. Review Google's current pricing and data-use terms before using it with sensitive information. Free-tier requests may be used to improve Google's products. This project does not guarantee unlimited free inference.
 
