@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 
 from langgraph.graph import StateGraph, END
 
-from ..config import settings
 from .tools import firecrawl_search
 
 STAGES = ("planner", "researcher", "analyst", "verifier", "reporter")
@@ -18,6 +17,7 @@ class State(TypedDict, total=False):
     plan: list
     sources: list
     analysis: str
+    topic_groups: list
     verification: dict
     report: str
     result_hash: str
@@ -32,8 +32,8 @@ async def planner(s):
     request = s["request"].strip()
     plan = [
         {"step": "Define scope", "objective": f"Identify the goal and deliverable: {request[:180]}"},
-        {"step": "Collect evidence", "objective": "Search multiple focused queries concurrently and retain source excerpts."},
-        {"step": "Synthesize and check", "objective": "Group source-backed findings, identify evidence gaps, and avoid unsupported conclusions."},
+        {"step": "Collect evidence", "objective": "Search several focused queries concurrently and retain source excerpts."},
+        {"step": "Synthesize and check", "objective": "Group specific evidence by use case, distinguish source coverage from verified adoption, and expose gaps."},
     ]
     return {"plan": plan, "events": event(s, "planner", "Instant local plan generated")}
 
@@ -46,53 +46,95 @@ async def researcher(s):
         url = (item.get("url") or "").strip()
         if not url or url in seen:
             continue
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            continue
         seen.add(url)
         normalized.append({
             "title": item.get("title") or "Untitled source",
             "url": url,
-            "description": (item.get("description") or "")[:1200],
-            "markdown": (item.get("markdown") or "")[:5000],
+            "description": (item.get("description") or "")[:1500],
+            "markdown": (item.get("markdown") or "")[:6000],
         })
     return {
-        "sources": normalized[:6],
-        "events": event(s, "research", f"Collected {len(normalized[:6])} unique source records using bounded parallel search"),
+        "sources": normalized[:9],
+        "events": event(s, "research", f"Collected {len(normalized[:9])} unique source records using bounded parallel search"),
     }
 
 
-def clean_text(value, limit=420):
+def clean_text(value, limit=500):
     value = re.sub(r"\s+", " ", str(value or "")).strip()
     return value[:limit]
 
 
 TOPICS = [
-    ("Payments and stablecoins", r"payment|stablecoin|cross.border|remittance|settlement|merchant"),
-    ("DeFi", r"\bdefi\b|decentralized finance|lending|borrowing|liquidity|automated market maker|\bamm\b|dex|decentralized exchange"),
-    ("Real-world asset tokenization", r"tokeniz|real.world asset|\brwa\b|treasury|tokenized asset"),
-    ("NFTs and digital ownership", r"\bnft\b|non.fungible|digital collectible|marketplace|compressed nft"),
-    ("DePIN", r"\bdepin\b|physical infrastructure|wireless network|mapping network|distributed compute"),
-    ("Gaming", r"gaming|gamefi|play.to.earn|in.game asset|on.chain game"),
-    ("Developer and network infrastructure", r"validator|rpc|developer tooling|smart contract|\bdapp\b|infrastructure|network performance"),
-    ("Consumer and social applications", r"consumer app|social network|creator|loyalty|ticketing|messaging"),
+    ("Payments and stablecoins", [
+        r"\bpayments?\b", r"\bstablecoins?\b", r"\bremittances?\b",
+        r"cross.border payments?", r"\bmerchant acceptance\b", r"\bpayouts?\b",
+        r"\bpayment settlement\b", r"\bmoney transfers?\b",
+    ]),
+    ("DeFi and on-chain markets", [
+        r"\bdefi\b", r"decentralized finance", r"\blending\b", r"\bborrowing\b",
+        r"\bliquidity pools?\b", r"\bswaps?\b", r"\bdecentralized exchanges?\b",
+        r"\bDEXs?\b", r"\bAMMs?\b", r"\bperpetuals?\b",
+    ]),
+    ("Real-world asset tokenization", [
+        r"\breal.world assets?\b", r"\bRWAs?\b", r"\btokeniz(?:e|ed|ation|ing)\b.{0,70}\b(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate)\b",
+        r"\b(tokenized|tokenised)\s+(stocks?|shares?|funds?|bonds?|securities|treasur(?:y|ies)|commodit(?:y|ies)|real estate|assets?)\b",
+    ]),
+    ("NFTs and digital ownership", [
+        r"\bNFTs?\b", r"non.fungible tokens?", r"compressed NFTs?",
+        r"digital collectibles?", r"NFT marketplaces?",
+    ]),
+    ("DePIN and physical infrastructure", [
+        r"\bDePIN\b", r"decentralized physical infrastructure",
+        r"decentralized wireless networks?", r"distributed physical infrastructure",
+        r"decentralized mapping networks?",
+    ]),
+    ("Gaming and in-game assets", [
+        r"\bGameFi\b", r"\bblockchain gaming\b", r"\bon.chain games?\b",
+        r"\bin.game assets?\b", r"\bplay.to.earn\b",
+    ]),
+    ("Developer and network infrastructure", [
+        r"\bvalidators?\b", r"\bRPC nodes?\b", r"\bsmart contracts?\b",
+        r"\bdApps?\b", r"\bdeveloper tooling\b", r"\bnetwork infrastructure\b",
+    ]),
+    ("Consumer, social and creator apps", [
+        r"\bsocial (?:apps?|networks?)\b", r"\bcreator (?:economy|tools|platforms?)\b",
+        r"\bconsumer applications?\b", r"\bon.chain social\b",
+        r"\bticketing\b", r"\bloyalty programs?\b",
+    ]),
 ]
 
 
 def split_sentences(text):
     text = re.sub(r"(?m)^#{1,6}\s*", "", text or "")
     text = re.sub(r"(?m)^[-*]\s+", "", text)
-    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])|\n+", text)
-    return [clean_text(x, 360) for x in parts if len(clean_text(x, 360)) >= 45]
+    chunks = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])|\n+", text)
+    result = []
+    for chunk in chunks:
+        cleaned = clean_text(chunk, 500)
+        if len(cleaned) >= 35:
+            result.append(cleaned)
+    return result
+
+
+def topic_match(sentence, patterns):
+    return any(re.search(pattern, sentence, re.I) for pattern in patterns)
+
+
+def source_domain(url):
+    try:
+        return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    except Exception:
+        return ""
 
 
 def analyst_evidence(item):
-    title = clean_text(item.get("title"), 180)
-    description = clean_text(item.get("description"), 900)
-    markdown = item.get("markdown") or ""
-    sentences = split_sentences(markdown)
-    if description:
-        sentences = [clean_text(description, 360)] + sentences
-    if not sentences:
-        sentences = [title] if title else []
-    return sentences
+    # Do not classify a source from its title alone: require a matching phrase
+    # in retrieved description/body text.
+    content = "\n".join([item.get("description") or "", item.get("markdown") or ""])
+    return split_sentences(content)
 
 
 async def analyst(s):
@@ -101,37 +143,29 @@ async def analyst(s):
         analysis = (
             "## Research status\n"
             "No usable source records were returned. No ecosystem conclusions have been generated. "
-            "Check the Firecrawl configuration or retry with a more specific query."
+            "Check the research provider configuration or retry with a more specific query."
         )
         topic_groups = []
-        source_notes = []
     else:
         groups = defaultdict(list)
-        source_notes = []
         for index, item in enumerate(docs, start=1):
             title = clean_text(item.get("title") or "Untitled source", 180)
             url = item.get("url", "")
             sentences = analyst_evidence(item)
-            matched_for_source = set()
-            for sentence in sentences:
-                for label, pattern in TOPICS:
-                    if re.search(pattern, sentence, re.I):
-                        key = (label, url, sentence)
-                        if key not in matched_for_source:
-                            groups[label].append({
-                                "source_index": index,
-                                "title": title,
-                                "url": url,
-                                "excerpt": sentence,
-                            })
-                            matched_for_source.add(key)
-            source_notes.append({
-                "index": index,
-                "title": title,
-                "url": url,
-                "excerpt_count": len(sentences),
-                "content_available": bool(item.get("markdown") or item.get("description")),
-            })
+            for label, patterns in TOPICS:
+                matches = [sentence for sentence in sentences if topic_match(sentence, patterns)]
+                if not matches:
+                    continue
+                # One strongest-looking excerpt per source/category prevents a
+                # verbose page from inflating the apparent amount of evidence.
+                excerpt = max(matches, key=len)
+                groups[label].append({
+                    "source_index": index,
+                    "title": title,
+                    "url": url,
+                    "domain": source_domain(url),
+                    "excerpt": excerpt,
+                })
 
         topic_groups = []
         for label, _ in TOPICS:
@@ -139,35 +173,42 @@ async def analyst(s):
             if not entries:
                 continue
             unique = []
-            seen = set()
+            seen_domains = set()
             for entry in entries:
-                fingerprint = (entry["url"], entry["excerpt"].lower())
-                if fingerprint in seen:
+                domain = entry["domain"] or entry["url"]
+                if domain in seen_domains:
                     continue
-                seen.add(fingerprint)
+                seen_domains.add(domain)
                 unique.append(entry)
-            topic_groups.append({"topic": label, "evidence": unique[:5]})
+            topic_groups.append({
+                "topic": label,
+                "source_count": len(unique),
+                "evidence": unique[:5],
+            })
 
         if topic_groups:
+            overview = (
+                f"The search returned {len(docs)} unique sources. Specific text matches were found for "
+                + ", ".join(
+                    f'{group["topic"]} ({group["source_count"]} distinct source domain(s))'
+                    for group in topic_groups
+                )
+                + ". These counts describe retrieved-source coverage, not ecosystem adoption or market share."
+            )
             sections = []
             for group in topic_groups:
                 evidence_lines = []
                 for entry in group["evidence"]:
                     evidence_lines.append(
                         f'- {entry["excerpt"]}\n'
-                        f'  - Evidence: [{entry["title"]}]({entry["url"]})'
+                        f'  Source: {entry["url"]}'
                     )
                 sections.append(
                     f'### {group["topic"]}\n'
-                    f'The retrieved material explicitly mentions this area in {len(group["evidence"])} distinct excerpt(s). '
-                    "This indicates topic coverage in the collected sources, not market size, adoption, or success.\n\n"
+                    f'Found specific matching text in {group["source_count"]} distinct source domain(s). '
+                    "Treat this as evidence that the use case is documented, not proof of scale or success.\n\n"
                     + "\n".join(evidence_lines)
                 )
-            overview = (
-                f"The search returned {len(docs)} unique source(s), with excerpt-level mentions across "
-                + ", ".join(group["topic"] for group in topic_groups)
-                + ". Findings below are grouped by use case and linked to the exact source excerpt."
-            )
             analysis = (
                 "## Executive overview\n" + overview
                 + "\n\n## Use-case analysis\n"
@@ -176,31 +217,23 @@ async def analyst(s):
         else:
             analysis = (
                 "## Executive overview\n"
-                f"The search returned {len(docs)} source(s), but their available excerpts did not contain enough "
-                "specific evidence to group into the supported use-case taxonomy. This is a retrieval limitation, "
-                "not evidence that the ecosystem lacks these use cases."
+                f"The search returned {len(docs)} source(s), but none contained sufficiently specific text "
+                "for the current use-case categories. This is a search/content limitation, not proof that "
+                "these use cases do not exist."
             )
 
         analysis += (
-            "\n\n## Source coverage\n"
-            + "\n".join(
-                f'- [{x["title"]}]({x["url"]}) — '
-                + ("text excerpt available" if x["content_available"] else "metadata only")
-                for x in source_notes
-            )
-        )
-        analysis += (
-            "\n\n## Evidence quality and open gaps\n"
-            "- Topic groups are formed from keyword matches in retrieved source text; they are navigation aids, not semantic fact-checks.\n"
-            "- Multiple excerpts from one publisher do not count as independent corroboration.\n"
-            "- The search result set is a small sample and may omit important projects, contrary evidence, or recent developments.\n"
-            "- No claims are made about transaction volume, user adoption, market share, security, or comparative performance unless a cited excerpt directly supports them."
+            "\n\n## Coverage gaps\n"
+            "- Categories absent from the retrieved excerpts are not assumed to be absent from the ecosystem.\n"
+            "- Search results are a limited sample; important projects, competing evidence, and recent changes may be missing.\n"
+            "- Source-domain counts are not a substitute for independent fact-checking; related publishers may rely on the same underlying data.\n"
+            "- No adoption, volume, security, market-share, or performance conclusion is inferred from a keyword match."
         )
 
     return {
         "analysis": analysis,
         "topic_groups": topic_groups,
-        "events": event(s, "analysis", f"Grouped source excerpts into {len(topic_groups)} evidence-backed topic areas; no model call on the critical path"),
+        "events": event(s, "analysis", f"Matched specific source excerpts across {len(topic_groups)} use-case categories; no LLM call on the critical path"),
     }
 
 
@@ -230,7 +263,7 @@ async def verifier(s):
             "semantic_claim_verification": "not_run",
             "independent_source_corroboration": "not_assessed",
         },
-        "note": "Automated checks validate URL structure, excerpt availability, and evidence grouping only. They do not verify factual truth or source independence. Review the linked sources before relying on conclusions.",
+        "note": "Automated checks validate URL structure, excerpt availability, and topic grouping only. They do not verify factual truth, source independence, or adoption. Review the linked sources before relying on the report.",
     }
     return {
         "verification": verification,
@@ -240,7 +273,7 @@ async def verifier(s):
 
 async def reporter(s):
     source_lines = "\n".join(
-        f'- [{x.get("title") or "Source"}]({x.get("url")})'
+        f'- {x.get("title") or "Source"} — {x.get("url")}'
         for x in s.get("sources", [])
     ) or "- No sources were retrieved."
     verification = s.get("verification", {})
@@ -252,9 +285,9 @@ async def reporter(s):
         f"{verification.get('note', '')}\n\n"
         "## Sources\n" + source_lines + "\n\n"
         "## Methodology and limitations\n"
-        "Rapid mode uses a local planner, bounded concurrent web searches, deterministic grouping of retrieved source excerpts, "
-        "and local URL/evidence-coverage checks. It does not require a generative-model API call. Topic classification is "
-        "keyword-assisted and is not semantic fact verification. SHA-256 protects report integrity only; it does not prove "
+        "Rapid mode uses a local planner, bounded concurrent web searches, specific phrase matching in retrieved excerpts, "
+        "and local URL/evidence-coverage checks. It does not require a generative-model API call. Phrase matching helps "
+        "organize evidence but is not semantic fact verification. SHA-256 protects report integrity only; it does not prove "
         "factual correctness, source independence, or completeness."
     )
     digest = hashlib.sha256(report.encode()).hexdigest()
