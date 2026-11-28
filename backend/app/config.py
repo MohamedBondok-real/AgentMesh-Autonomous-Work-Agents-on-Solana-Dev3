@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     llm_provider: str = "auto"
     google_api_key: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
 
