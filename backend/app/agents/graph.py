@@ -207,7 +207,7 @@ async def analyst(s):
             description_sentences = split_sentences(item.get("description") or "")
             body = " ".join([item.get("description") or "", item.get("markdown") or ""])
             source_context = " ".join([title, body]).lower()
-            if "solana" not in (source_context + " " + url.lower()):
+            if "solana" not in source_context:
                 unclassified_sources.append({"title": title, "url": url, "reason": "Solana relevance was not clear in extracted text"})
                 continue
 
@@ -220,14 +220,15 @@ async def analyst(s):
                 if matches:
                     excerpt = min(matches, key=lambda value: abs(len(value) - 165))
                 else:
-                    fallback = [x for x in description_sentences if 35 <= len(x) <= 360]
+                    fallback = [x for x in description_sentences if 55 <= len(x) <= 360 and topic_match(x, patterns)]
                     if not fallback:
                         continue
                     excerpt = fallback[0]
                     evidence_type = "source description"
+                project_context = " ".join([title, body])
                 projects = [
                     name for name in PROJECTS.get(label, [])
-                    if re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", body, re.I)
+                    if re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", project_context, re.I)
                 ]
                 groups[label].append({
                     "source_index": index,
@@ -287,8 +288,7 @@ async def analyst(s):
                 evidence_lines = []
                 for entry in group["evidence"]:
                     evidence_lines.append(
-                        f'- {entry["excerpt"]}\n'
-                        f'  Evidence type: {entry.get("evidence_type", "body excerpt")} · Source: {entry["url"]}'
+                        f'- {entry["excerpt"]} | Evidence type: {entry.get("evidence_type", "body excerpt")} | Source: {entry["url"]}'
                     )
                 project_line = (
                     "**Projects explicitly mentioned in retrieved source text:** "
