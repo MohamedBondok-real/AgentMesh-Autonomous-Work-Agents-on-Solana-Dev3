@@ -1,21 +1,35 @@
-# Deployment checklist
+# Deployment checklist — single Vercel project
 
-## Frontend (Vercel)
-1. Import this GitHub repository and set the root/build configuration to use the root `vercel.json`.
-2. Set `VITE_API_BASE_URL` to the deployed HTTPS backend URL.
-3. Set `VITE_SOLANA_RPC_URL=https://api.devnet.solana.com`.
-4. Deploy and verify the page loads and calls `/api/health`.
+## 1. Vercel project settings
+1. Open Project → Settings → Build and Development Settings.
+2. Change **Root Directory** to the repository root (`.`), not `frontend`.
+3. Use the root `vercel.json`. It installs frontend dependencies, builds Vite into `frontend/dist`, and deploys the FastAPI app from `api/index.py`.
+4. Redeploy after changing the root directory.
 
-## Backend (Docker host)
-1. Deploy `backend/Dockerfile` (Render blueprint is provided in `backend/render.yaml`).
-2. Configure `DATABASE_URL`, `OPENAI_API_KEY`, `FIRECRAWL_API_KEY`, and `CORS_ORIGINS` as host secrets.
-3. Use managed PostgreSQL for persistent hosting; SQLite is for local development.
-4. Verify `/api/health`, task creation, execution and SSE from the deployed frontend.
+## 2. Environment variables
+Add these in Project → Settings → Environment Variables:
+- `OPENAI_API_KEY`: OpenAI API key.
+- `FIRECRAWL_API_KEY`: Firecrawl API key.
+- `DATABASE_URL`: PostgreSQL connection string (recommended pooled URL).
+- `VITE_SOLANA_RPC_URL`: `https://api.devnet.solana.com`.
+- `VITE_API_BASE_URL`: leave unset/empty; frontend calls the same-origin `/api` routes.
 
-## Solana Devnet
-1. Install Rust, Solana CLI and Anchor.
-2. Generate a program keypair and replace the placeholder ID in `declare_id!` and `Anchor.toml`.
-3. Build and test locally, inspect the IDL and account constraints, then deploy only after review.
-4. Use test tokens only. A user must approve wallet transactions; never send a private key or seed phrase to the backend.
+After changing variables, create a new deployment. Do not put secrets in variables prefixed with `VITE_`; those are exposed to the browser bundle.
 
-No deployment is performed automatically by this repository. Provider keys, hosting authorization and wallet signatures must be configured by the owner.
+## 3. Verify
+- Open `https://YOUR-VERCEL-DOMAIN/api/health`.
+- Confirm `status` is `ok`.
+- Confirm `database_persistent` is `true` after PostgreSQL is configured.
+- Create a task from the frontend and confirm it appears after a page refresh.
+
+## 4. Important serverless limits
+The FastAPI app runs as a Vercel Python Function with `maxDuration=60`. A complete five-stage AI workflow may take longer than that. If execution times out, the workflow must be redesigned as resumable queued steps; do not assume the full run works until tested in the deployed environment.
+
+Without `DATABASE_URL`, a temporary SQLite database under `/tmp` is used. It is not durable across serverless instances or redeployments.
+
+## 5. Solana Devnet
+1. Generate a program keypair and replace the placeholder ID in `declare_id!` and `Anchor.toml`.
+2. Build and test locally, inspect the IDL and account constraints, then deploy only after review.
+3. Use test tokens only. A user must approve wallet transactions; never send a private key or seed phrase to the backend.
+
+The Vercel deployment does not deploy the Anchor program. Provider keys, PostgreSQL configuration and wallet approvals must be configured separately.
