@@ -87,15 +87,14 @@ def execute(task_id: str, db: Session = Depends(get_db)):
         if state_event:
             return {**view(t), "events": public_events(t.events), "next_stage": state_event["next_stage"]}
         raise HTTPException(409, "Task is already running")
-    provider = active_llm_provider()
-    if not provider or not settings.firecrawl_api_key:
-        raise HTTPException(503, "Configure Gemini (GOOGLE_API_KEY) and FIRECRAWL_API_KEY.")
+    if not settings.firecrawl_api_key:
+        raise HTTPException(503, "Configure FIRECRAWL_API_KEY to enable research.")
     t.status = "executing"
     t.report = ""
     t.result_hash = ""
     t.evidence = []
     t.events = [
-        {"stage": "orchestrator", "detail": f"Workflow started with {provider}"},
+        {"stage": "orchestrator", "detail": "Rapid evidence workflow started; no LLM API key required"},
         {
             "_internal": "workflow_state",
             "next_stage": 0,
