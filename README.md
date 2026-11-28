@@ -2,6 +2,10 @@
 
 **Autonomous AI workforce with evidence-backed execution and user-controlled settlement on Solana Devnet.**
 
+## Live Demo
+
+[Open AgentMesh](https://agentmesh-autonomous-work-agents-on-solana-dev3-n216ulzww.vercel.app/)
+
 AgentMesh decomposes a complex request into a bounded workflow: Planner → Researcher → Analyst → Verifier → Reporter. The React console exposes task state, execution events, source evidence and a SHA-256 report commitment. The Anchor program is a draft for task registry and SPL-token escrow.
 
 ## Stack
