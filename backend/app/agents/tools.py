@@ -27,7 +27,7 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
     if not settings.firecrawl_api_key:
         return []
 
-    timeout = httpx.Timeout(6.5, connect=2.0)
+    timeout = httpx.Timeout(5.5, connect=1.5)
     async with httpx.AsyncClient(timeout=timeout) as client:
         if not parallel:
             return await _search_one(client, query)
@@ -36,12 +36,12 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
         if "solana" in lowered:
             # Parallel, narrowly scoped queries improve category coverage without serial latency.
             queries = [
-                "Solana stablecoin payments USDC payment use cases official documentation",
-                "Solana DeFi lending borrowing swaps liquidity pools DEX protocols official docs",
-                "Solana real world assets tokenized treasury funds securities projects",
-                "Solana DePIN Helium Hivemapper decentralized wireless mapping projects",
-                "Solana NFT compressed NFTs digital collectibles marketplaces official",
-                "Solana blockchain gaming on-chain games developer infrastructure ecosystem apps",
+                "Solana Pay USDC merchant checkout stablecoin payments Circle Helio official case study",
+                "Solana DeFi Jupiter Raydium Orca Kamino swaps lending liquidity official documentation",
+                "Solana tokenized real world assets Ondo treasury funds xStocks official project",
+                "Solana DePIN Helium Hivemapper Render Network real deployments official",
+                "Solana NFT Metaplex compressed NFTs Magic Eden Tensor digital collectibles official",
+                "Solana games Star Atlas Aurory on-chain gaming player owned assets official",
             ]
             per_query_limit = 2
         else:
