@@ -57,8 +57,8 @@ async def researcher(s):
             "markdown": (item.get("markdown") or "")[:6000],
         })
     return {
-        "sources": normalized[:9],
-        "events": event(s, "research", f"Collected {len(normalized[:9])} unique source records using bounded parallel search"),
+        "sources": normalized[:12],
+        "events": event(s, "research", f"Collected {len(normalized[:12])} unique source records using bounded parallel search"),
     }
 
 
@@ -170,9 +170,11 @@ async def analyst(s):
                 ]
                 if not matches:
                     continue
-                # One strongest-looking excerpt per source/category prevents a
-                # verbose page from inflating the apparent amount of evidence.
-                excerpt = min(matches, key=len)
+                # Prefer a concise excerpt with enough context to explain the use case.
+                excerpt = min(
+                    matches,
+                    key=lambda value: abs(len(value) - 150) + (80 if len(value) < 55 else 0)
+                )
                 groups[label].append({
                     "source_index": index,
                     "title": title,
