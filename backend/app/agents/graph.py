@@ -69,41 +69,41 @@ def clean_text(value, limit=500):
 
 TOPICS = [
     ("Payments and stablecoins", [
-        r"\bstablecoin payment(?:s| rails)?\b", r"\bcross.border payment(?:s)?\b",
-        r"\bmerchant (?:payment|checkout|acceptance)\b", r"\bremittance(?:s)?\b",
-        r"\bpayment settlement\b", r"\bpayout infrastructure\b",
-        r"\b(?:send|transfer) (?:USDC|USDT|stablecoins?)\b",
+        r"\bpayments?\b", r"\bstablecoins?\b", r"\bUSDC\b", r"\bremittances?\b",
+        r"\bpayment rails?\b", r"\bmerchant (?:payments?|checkout|acceptance)\b",
+        r"\bpayment settlement\b", r"\bpayouts?\b", r"\bmoney transfers?\b",
     ]),
     ("DeFi and on-chain markets", [
         r"\bdecentralized exchanges?\b", r"\bDEXs?\b", r"\bautomated market makers?\b",
-        r"\bAMMs?\b", r"\bliquidity pools?\b", r"\b(?:lend|lending|borrow|borrowing) protocols?\b",
+        r"\bAMMs?\b", r"\bliquidity pools?\b", r"\blending\b", r"\bborrowing\b",
         r"\bperpetual futures?\b", r"\bon.chain order books?\b",
-        r"\bswap tokens?\b", r"\bdecentralized finance applications?\b",
+        r"\bswaps?\b", r"\bDeFi\b", r"\bdecentralized finance\b",
     ]),
     ("Real-world asset tokenization", [
-        r"\btokeni[sz](?:ed|ation|ing)\s+(?:U\.?S\.?\s+)?(?:treasur(?:y|ies)|stocks?|shares?|bonds?|securities|money.market funds?|commodit(?:y|ies)|real estate)\b",
+        r"\breal.world assets?\b", r"\bRWAs?\b",
+        r"\btokeni[sz](?:ed|ation|ing)\b.{0,90}\b(treasur(?:y|ies)|stocks?|shares?|bonds?|securities|funds?|commodit(?:y|ies)|real estate)\b",
         r"\b(?:real estate|treasury bills?|government bonds?|private credit)\s+(?:are |is )?tokeni[sz]ed\b",
-        r"\breal.world asset tokeni[sz]ation\b", r"\btokenized funds?\b",
+        r"\btokenized funds?\b",
     ]),
     ("NFTs and digital ownership", [
+        r"\bNFTs?\b", r"\bnon.fungible tokens?\b",
         r"\bcompressed NFTs?\b", r"\bNFT marketplaces?\b",
-        r"\bmint(?:ing)? NFTs?\b", r"\bdigital collectibles?\b",
-        r"\bNFTs? (?:are|can be) (?:minted|traded|bought|sold)\b",
+        r"\bmint(?:ing)?\b", r"\bdigital collectibles?\b",
     ]),
     ("DePIN and physical infrastructure", [
         r"\bDePIN\b", r"\bdecentralized wireless network\b",
         r"\bdecentralized physical infrastructure\b", r"\bdecentralized mapping network\b",
         r"\bcommunity.owned (?:wireless|physical) infrastructure\b",
-        r"\bHelium network\b", r"\bHivemapper\b",
+        r"\bHelium\b", r"\bHivemapper\b", r"\bRender Network\b",
     ]),
     ("Gaming and in-game assets", [
         r"\bblockchain gaming\b", r"\bon.chain games?\b",
         r"\bin.game (?:items?|assets?|currencies)\b", r"\bweb3 games?\b",
-        r"\bgame assets? (?:are|can be) tradable\b",
+        r"\bgaming\b", r"\bgame assets?\b",
     ]),
     ("Developer and network infrastructure", [
         r"\bSolana validators?\b", r"\bRPC infrastructure\b", r"\bSolana RPC\b",
-        r"\bsmart.contract development\b", r"\bdeveloper tooling for Solana\b",
+        r"\bsmart.contract development\b", r"\bdeveloper tooling\b",
         r"\bnetwork infrastructure\b", r"\bvalidator network\b",
     ]),
     ("Consumer, social and creator apps", [
