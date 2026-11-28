@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import re
 from typing import TypedDict
 from urllib.parse import urlparse
 
@@ -26,131 +27,130 @@ class State(TypedDict, total=False):
     events: list
 
 
-def build_llm():
-    provider = active_llm_provider()
-    if provider == "gemini":
-        from langchain_google_genai import ChatGoogleGenerativeAI
-        return ChatGoogleGenerativeAI(
-            model=settings.gemini_model,
-            api_key=settings.google_api_key or settings.gemini_api_key,
-            temperature=0,
-            max_retries=0,
-            timeout=12,
-            max_output_tokens=900,
-        )
-    if provider == "openai":
-        return ChatOpenAI(
-            api_key=settings.openai_api_key,
-            model=settings.openai_model,
-            temperature=0,
-            max_retries=0,
-            timeout=12,
-            max_tokens=900,
-        )
-    raise RuntimeError("No LLM provider configured.")
-
-
-async def ask_fast(system: str, prompt: str) -> str:
-    """One short LLM call only. Never retry in the live demo path."""
-    llm = build_llm()
-    result = await asyncio.wait_for(
-        llm.ainvoke([SystemMessage(content=system), HumanMessage(content=prompt[:7000])]),
-        timeout=13,
-    )
-    content = result.content
-    if isinstance(content, str):
-        return content.strip()
-    if isinstance(content, list):
-        return "\n".join(
-            block.get("text", "") if isinstance(block, dict) else str(block)
-            for block in content
-        ).strip()
-    return str(content)
-
-
 def event(s, stage, detail):
     return [*s.get("events", []), {"stage": stage, "detail": detail}]
 
 
 async def planner(s):
-    # Local planning: instant, deterministic, and no external model dependency.
     request = s["request"].strip()
     plan = [
-        {"step": "Define scope", "objective": f"Extract the goal, constraints, and deliverable from: {request[:180]}"},
-        {"step": "Collect evidence", "objective": "Search a small set of relevant sources and retain their original URLs."},
-        {"step": "Assess and report", "objective": "Summarize evidence, flag uncertainty, and produce a concise auditable result."},
+        {"step": "Define scope", "objective": f"Identify the goal and deliverable: {request[:180]}"},
+        {"step": "Collect evidence", "objective": "Search several relevant queries concurrently and retain source excerpts."},
+        {"step": "Synthesize and check", "objective": "Build an evidence-led summary and flag anything not independently verified."},
     ]
     return {"plan": plan, "events": event(s, "planner", "Instant local plan generated")}
 
 
 async def researcher(s):
-    try:
-        sources = await asyncio.wait_for(firecrawl_search(s["request"]), timeout=8)
-        sources = [
-            {**x, "markdown": (x.get("markdown") or "")[:1800]}
-            for x in sources[:3]
-            if x.get("url")
-        ]
-        detail = f"Collected {len(sources)} sources using fast search"
-    except Exception as exc:
-        sources = []
-        detail = f"Fast research timed out or failed; no sources were fabricated ({str(exc)[:140]})"
-    return {"sources": sources, "events": event(s, "research", detail)}
+    # Two focused searches run concurrently; one slow provider request cannot serialize the workflow.
+    sources = await asyncio.wait_for(firecrawl_search(s["request"], parallel=True), timeout=7)
+    sources = [
+        {**x, "markdown": (x.get("markdown") or "")[:2200]}
+        for x in sources[:5]
+        if x.get("url")
+    ]
+    return {
+        "sources": sources,
+        "events": event(s, "research", f"Collected {len(sources)} source records in parallel"),
+    }
+
+
+def clean_text(value):
+    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    return value[:650]
+
+
+def evidence_topics(text):
+    patterns = [
+        ("Payments", r"payment|stablecoin|transfer|remittance"),
+        ("DeFi", r"defi|decentralized finance|lending|borrow|exchange|liquidity"),
+        ("NFTs and digital assets", r"\bnft\b|non.fungible|digital collectible|token"),
+        ("Gaming", r"gaming|gamefi|ゲーム|play.to.earn"),
+        ("DePIN", r"depin|physical infrastructure|wireless|mapping|compute network"),
+        ("Tokenization", r"tokeniz|real.world asset|\brwa\b"),
+        ("Consumer apps", r"consumer app|social|creator|loyalty"),
+        ("Infrastructure", r"validator|rpc|developer|smart contract|dapp|infrastructure"),
+    ]
+    found = []
+    for label, pattern in patterns:
+        if re.search(pattern, text, re.I):
+            found.append(label)
+    return found
 
 
 async def analyst(s):
-    docs = [
-        {"title": x.get("title", ""), "url": x.get("url", ""),
-         "description": x.get("description", ""), "content": x.get("markdown", "")[:1800]}
-        for x in s.get("sources", [])
-    ]
-    try:
-        analysis = await ask_fast(
-            "You are a fast research analyst. Use ONLY supplied source material. "
-            "Write at most 250 words. Cite URLs inline. Separate facts from inference. "
-            "If there is insufficient evidence, say so. Do not invent details.",
-            json.dumps({"request": s["request"][:1500], "sources": docs}, ensure_ascii=False),
+    docs = s.get("sources", [])
+    if not docs:
+        analysis = (
+            "## Research status\nNo usable source records were returned. "
+            "The system did not invent a summary; retry the search or inspect the query."
         )
-        detail = "Single fast LLM synthesis completed"
-    except Exception as exc:
-        if docs:
-            lines = [
-                f"- **{d['title'] or 'Source'}**: {d['description'] or 'Source content retrieved.'} ({d['url']})"
-                for d in docs
-            ]
-            analysis = "## Preliminary findings\n\nLLM synthesis was unavailable. Retrieved source metadata:\n\n" + "\n".join(lines)
-        else:
-            analysis = (
-                "## Research unavailable\n\n"
-                "The fast search request returned no usable sources and the AI synthesis timed out. "
-                "No factual conclusion can be made from the available evidence."
+    else:
+        blocks = []
+        all_topics = []
+        for item in docs:
+            title = clean_text(item.get("title") or "Untitled source")
+            description = clean_text(item.get("description"))
+            body = clean_text(item.get("markdown"))
+            evidence = description or body or "The search provider returned URL and title metadata only."
+            topics = evidence_topics(" ".join([title, description, body]))
+            all_topics.extend(topics)
+            topic_line = ", ".join(topics) if topics else "No use-case category confidently identified from the excerpt"
+            blocks.append(
+                f"### {title}\n"
+                f"- Evidence topics: {topic_line}\n"
+                f"- Retrieved excerpt: {evidence}\n"
+                f"- Source: {item.get('url')}"
             )
-        detail = f"Used honest fast fallback ({str(exc)[:150]})"
-    return {"analysis": analysis, "events": event(s, "analysis", detail)}
+        unique_topics = list(dict.fromkeys(all_topics))
+        overview = (
+            "The retrieved material points to these ecosystem areas: "
+            + ", ".join(unique_topics) + "."
+            if unique_topics else
+            "The retrieved excerpts do not contain enough detail to classify the ecosystem's use cases."
+        )
+        analysis = (
+            "## Fast evidence-led synthesis\n"
+            + overview
+            + "\n\nThe notes below are grounded in the returned source titles and excerpts. "
+              "Categories are keyword-based discovery hints, not independent proof of adoption or performance.\n\n"
+            + "\n\n".join(blocks)
+        )
+    return {
+        "analysis": analysis,
+        "events": event(s, "analysis", "Local evidence synthesis completed; no model call on the critical path"),
+    }
 
 
 async def verifier(s):
     sources = s.get("sources", [])
-    valid_urls = []
+    valid = []
+    invalid = []
     for item in sources:
         url = item.get("url", "")
         parsed = urlparse(url)
         if parsed.scheme in ("http", "https") and parsed.netloc:
-            valid_urls.append(url)
-    has_research = bool(valid_urls)
+            valid.append(url)
+        else:
+            invalid.append(url or "(missing URL)")
+    has_excerpts = any((x.get("markdown") or x.get("description")) for x in sources)
     verification = {
         "supported_claims": [],
         "unsupported_claims": [],
-        "gaps": [] if has_research else ["No usable source URLs were retrieved."],
+        "gaps": invalid + ([] if sources else ["No source records were retrieved."]),
         "verdict": "needs_review",
         "checks": {
-            "source_urls_present": has_research,
-            "source_count": len(valid_urls),
-            "semantic_claim_verification": "not_run_in_fast_mode",
+            "source_urls_present": bool(valid),
+            "source_count": len(valid),
+            "source_excerpts_present": has_excerpts,
+            "semantic_claim_verification": "not_run",
         },
-        "note": "Fast mode checks URL structure only. It does not prove that claims are true or supported.",
+        "note": "Fast checks validate URL structure and excerpt presence only. They do not establish that claims are true; review the linked sources before relying on the report.",
     }
-    return {"verification": verification, "events": event(s, "verification", "Instant local structural checks completed; semantic review flagged")}
+    return {
+        "verification": verification,
+        "events": event(s, "verification", "Local URL and evidence-presence checks completed; factual verification remains explicitly unclaimed"),
+    }
 
 
 async def reporter(s):
@@ -160,22 +160,23 @@ async def reporter(s):
     ) or "- No sources were retrieved."
     verification = s.get("verification", {})
     report = (
-        "# AgentMesh Fast Research Report\n\n"
+        "# AgentMesh Rapid Research Report\n\n"
         f"## Request\n{s['request']}\n\n"
         f"## Research summary\n{s.get('analysis', 'No analysis available.')}\n\n"
         f"## Verification status\n**{verification.get('verdict', 'needs_review')}**\n\n"
         f"{verification.get('note', '')}\n\n"
         f"## Sources\n{source_lines}\n\n"
         "## Methodology and limitations\n"
-        "Fast demo mode uses a local planner, a bounded web search, at most one short AI synthesis call, "
-        "and local structural checks. Semantic fact verification is not performed. Review source material "
-        "before relying on conclusions or making payments."
+        "Rapid mode uses a local planner, concurrent bounded web searches, deterministic synthesis of retrieved excerpts, "
+        "and local URL/evidence-presence checks. It deliberately skips a generative-model call in the critical path to "
+        "reduce latency. Keyword categories are discovery hints, not semantic fact verification. SHA-256 protects report "
+        "integrity only; it does not prove factual correctness."
     )
     digest = hashlib.sha256(report.encode()).hexdigest()
     return {
         "report": report,
         "result_hash": digest,
-        "events": event(s, "report", f"Fast report assembled locally; SHA-256 {digest}"),
+        "events": event(s, "report", f"Rapid report assembled locally; SHA-256 {digest}"),
     }
 
 
