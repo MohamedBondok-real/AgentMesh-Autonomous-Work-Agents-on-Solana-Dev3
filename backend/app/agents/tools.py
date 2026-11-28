@@ -33,14 +33,20 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
             return await _search_one(client, query)
 
         lowered = query.lower()
-        queries = [query[:1200]]
         if "solana" in lowered:
-            queries.extend([
-                "Solana payments stablecoins remittances DeFi lending swaps official docs",
-                "Solana NFTs gaming DePIN real world asset tokenization ecosystem projects",
-            ])
+            queries = [
+                "Solana stablecoin payments USDC merchant payments remittances official docs projects",
+                "Solana DeFi lending borrowing DEX liquidity pools swaps protocols official docs",
+                "Solana NFT marketplaces compressed NFTs gaming on-chain games projects",
+                "Solana DePIN Helium Hivemapper RWA tokenized treasury real estate developer infrastructure",
+            ]
         else:
-            queries.append(f"{query[:180]} use cases ecosystem official documentation")
+            queries = [
+                query[:1200],
+                f"{query[:180]} official documentation real-world examples",
+                f"{query[:180]} projects applications case studies",
+                f"{query[:180]} risks limitations independent analysis",
+            ]
 
         results = await asyncio.gather(
             *[_search_one(client, q) for q in queries],
@@ -57,4 +63,4 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
             if url and url not in seen:
                 seen.add(url)
                 merged.append(item)
-    return merged[:9]
+    return merged[:12]
