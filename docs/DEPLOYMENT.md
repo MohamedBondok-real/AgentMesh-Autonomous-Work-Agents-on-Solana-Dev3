@@ -12,7 +12,7 @@ Choose one LLM provider:
 **Recommended Gemini configuration**
 - `LLM_PROVIDER=gemini`
 - `GOOGLE_API_KEY` (or `GEMINI_API_KEY`): create a key in Google AI Studio.
-- `GEMINI_MODEL=gemini-2.5-flash` (optional; this is the code default).
+- `GEMINI_MODEL=gemini-3.8-flash` (optional; this is the code default).
 
 **OpenAI configuration**
 - `LLM_PROVIDER=openai`
