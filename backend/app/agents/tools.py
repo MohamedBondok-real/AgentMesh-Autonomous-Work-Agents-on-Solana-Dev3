@@ -32,16 +32,16 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
         if not parallel:
             return await _search_one(client, query)
 
-        # Keep fan-out bounded: more coverage without serial provider latency.
         lowered = query.lower()
         queries = [query[:1200]]
         if "solana" in lowered:
             queries.extend([
-                "Solana ecosystem use cases official documentation payments DeFi stablecoins",
-                "Solana ecosystem real world assets DePIN gaming NFTs developer infrastructure",
+                "Solana payments stablecoins remittances DeFi lending swaps official docs",
+                "Solana NFTs gaming DePIN real world asset tokenization ecosystem projects",
             ])
         else:
             queries.append(f"{query[:180]} use cases ecosystem official documentation")
+
         results = await asyncio.gather(
             *[_search_one(client, q) for q in queries],
             return_exceptions=True,
@@ -57,4 +57,4 @@ async def firecrawl_search(query: str, parallel: bool = False) -> list[dict]:
             if url and url not in seen:
                 seen.add(url)
                 merged.append(item)
-    return merged[:7]
+    return merged[:9]
