@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {WalletMultiButton} from '@solana/wallet-adapter-react-ui';
 import {useWallet} from '@solana/wallet-adapter-react';
 import {Activity,ArrowUpRight,Bot,CheckCircle2,FileText,Network,Plus,ShieldCheck,Sparkles} from 'lucide-react';
-const API=import.meta.env.VITE_API_BASE_URL||'http://localhost:8000';
+const API=(import.meta.env.VITE_API_BASE_URL||'').replace(/\/$/,'');
 type Task={id:string;title:string;description:string;status:string;result_hash:string;created_at:string};
 export default function App(){
  const {publicKey}=useWallet();const [tasks,setTasks]=useState<Task[]>([]);const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [selected,setSelected]=useState<Task|null>(null);const [result,setResult]=useState<any>(null);const [health,setHealth]=useState<any>(null);
