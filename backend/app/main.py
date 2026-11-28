@@ -13,7 +13,7 @@ app=FastAPI(title="AgentMesh API",version="1.0.0")
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cors_origins.split(",") if x.strip()],allow_credentials=True,allow_methods=["GET","POST","OPTIONS"],allow_headers=["*"])
 def view(t):return {"id":t.id,"title":t.title,"description":t.description,"creator_wallet":t.creator_wallet,"assigned_agent":t.assigned_agent,"budget":t.budget,"status":t.status,"result_hash":t.result_hash,"created_at":t.created_at.isoformat() if t.created_at else None}
 @app.get("/api/health")
-def health():return {"status":"ok","llm_configured":bool(settings.openai_api_key),"firecrawl_configured":bool(settings.firecrawl_api_key),"network":"devnet"}
+def health():return {"status":"ok","llm_configured":bool(settings.openai_api_key),"firecrawl_configured":bool(settings.firecrawl_api_key),"database_persistent":settings.database_url.startswith(("postgres://","postgresql://","postgresql+")),"network":"devnet"}
 @app.post("/api/tasks")
 def create(payload:TaskCreate,db:Session=Depends(get_db)):
     t=Task(**payload.model_dump());db.add(t);db.commit();db.refresh(t);return view(t)
