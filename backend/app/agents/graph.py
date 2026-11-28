@@ -285,7 +285,7 @@ async def analyst(s):
                     f'### {group["topic"]}\n'
                     f'{group["description"]}\n\n'
                     f'Found relevant text on {group["source_count"]} distinct publisher domain(s). '
-                    "This confirms documentation was retrieved, not product quality or adoption.\\n\\n"
+                    "This confirms documentation was retrieved, not product quality or adoption.\n\n"
                     + project_line + "\n\n"
                     + "\n".join(evidence_lines)
                 )
