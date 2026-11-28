@@ -7,8 +7,19 @@
 4. Redeploy after changing the root directory.
 
 ## 2. Environment variables
-Add these in Project → Settings → Environment Variables:
-- `OPENAI_API_KEY`: OpenAI API key.
+Choose one LLM provider:
+
+**Recommended Gemini configuration**
+- `LLM_PROVIDER=gemini`
+- `GOOGLE_API_KEY` (or `GEMINI_API_KEY`): create a key in Google AI Studio.
+- `GEMINI_MODEL=gemini-2.5-flash` (optional; this is the code default).
+
+**OpenAI configuration**
+- `LLM_PROVIDER=openai`
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL=gpt-4.1-mini` (optional).
+
+Also add:
 - `FIRECRAWL_API_KEY`: Firecrawl API key.
 - `DATABASE_URL`: PostgreSQL connection string (recommended pooled URL).
 - `VITE_SOLANA_RPC_URL`: `https://api.devnet.solana.com`.
@@ -16,11 +27,15 @@ Add these in Project → Settings → Environment Variables:
 
 After changing variables, create a new deployment. Do not put secrets in variables prefixed with `VITE_`; those are exposed to the browser bundle.
 
+The `auto` provider mode prefers Gemini when a Gemini key exists, otherwise OpenAI. Set the provider explicitly in Vercel to avoid ambiguity. Gemini AI Studio offers a free tier for eligible models, but quotas and model access vary and may change; it is not unlimited. Review Google's current pricing and data-use terms.
+
 ## 3. Verify
 - Open `https://YOUR-VERCEL-DOMAIN/api/health`.
 - Confirm `status` is `ok`.
+- Confirm `llm_provider` reports the provider you selected.
 - Confirm `database_persistent` is `true` after PostgreSQL is configured.
 - Create a task from the frontend and confirm it appears after a page refresh.
+- Run agents and confirm a report and source evidence are saved.
 
 ## 4. Important serverless limits
 The FastAPI app runs as a Vercel Python Function with `maxDuration=60`. A complete five-stage AI workflow may take longer than that. If execution times out, the workflow must be redesigned as resumable queued steps; do not assume the full run works until tested in the deployed environment.
