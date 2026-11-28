@@ -3,6 +3,23 @@ import {WalletMultiButton} from '@solana/wallet-adapter-react-ui';
 import {useWallet} from '@solana/wallet-adapter-react';
 import {Activity,ArrowUpRight,Bot,CheckCircle2,FileText,Network,Plus,ShieldCheck,Sparkles} from 'lucide-react';
 const API=(import.meta.env.VITE_API_BASE_URL||'').replace(/\/$/,'');
+function inlineReport(text:string){
+ const parts=text.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g);
+ return parts.map((part,i)=>{
+  if(part.startsWith('**')&&part.endsWith('**'))return <strong key={i}>{part.slice(2,-2)}</strong>;
+  if(/^https?:\/\//.test(part))return <a key={i} href={part} target="_blank" rel="noreferrer">{part}</a>;
+  return part;
+ });
+}
+function renderReport(markdown:string){
+ return markdown.replace(/\\([#*_])/g,'$1').split(/\r?\n/).map((line,i)=>{
+  if(!line.trim())return <div className="report-space" key={i}/>;
+  const heading=line.match(/^(#{1,3})\s+(.*)$/);
+  if(heading){const level=heading[1].length;return level===1?<h2 className="report-h1" key={i}>{heading[2]}</h2>:level===2?<h3 className="report-h2" key={i}>{heading[2]}</h3>:<h4 className="report-h3" key={i}>{heading[2]}</h4>;}
+  if(line.startsWith('- '))return <div className="report-bullet" key={i}><span>•</span><div>{inlineReport(line.slice(2))}</div></div>;
+  return <p className="report-paragraph" key={i}>{inlineReport(line.trim())}</p>;
+ });
+}
 type Task={id:string;title:string;description:string;status:string;result_hash:string;created_at:string};
 export default function App(){
  const {publicKey}=useWallet();const [tasks,setTasks]=useState<Task[]>([]);const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [selected,setSelected]=useState<Task|null>(null);const [result,setResult]=useState<any>(null);const [health,setHealth]=useState<any>(null);
@@ -17,6 +34,6 @@ export default function App(){
  <div className="section-head"><div><div className="eyebrow">WORKSPACE</div><h2>Command center</h2></div><span className="live"><i/> API {health?.status?.toUpperCase()||'CHECKING'}</span></div>
  <div className="workspace"><section className="panel" id="create"><div className="panel-head"><span className="tile"><Plus/></span><div><h3>Create new task</h3><p>Describe the outcome. Your agents handle the workflow.</p></div></div><form onSubmit={createTask}><label>Task name</label><input value={title} onChange={e=>setTitle(e.target.value)} minLength={3} maxLength={160} placeholder="e.g. Competitor landscape research" required/><label>Task instructions</label><textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={20} placeholder="Describe scope, deliverables and quality criteria…" required/><div className="form-foot"><span>Requires the Firecrawl research key · No LLM key required</span><button disabled={busy||!title||description.length<20}>{busy?'Working…':'Create task'} <ArrowUpRight size={15}/></button></div>{notice&&<div className="notice">{notice}</div>}</form></section>
  <section className="panel"><div className="panel-head"><span className="tile blue"><Activity/></span><div><h3>Task pipeline</h3><p>Persistent tasks from your backend</p></div><b className="count">{tasks.length}</b></div>{!tasks.length?<div className="empty"><FileText size={28}/><b>No tasks yet</b><span>Create your first task to start the workflow.</span></div>:<div className="task-list">{tasks.map(t=><button className={'task-row '+(selected?.id===t.id?'selected':'')} key={t.id} onClick={()=>{setSelected(t);setResult(null);if(t.status==='result_ready')fetch(API+`/api/tasks/${t.id}/result`).then(r=>r.ok?r.json():null).then(setResult);}}><FileText size={17}/><span><b>{t.title}</b><small>{new Date(t.created_at).toLocaleString()}</small></span><em className={'status '+t.status}>{t.status.replace('_',' ')}</em></button>)}</div>}</section></div>
- {selected&&<section className="panel detail"><div className="panel-head"><div><div className="eyebrow">TASK DETAIL</div><h3>{selected.title}</h3></div>{['created','failed','executing'].includes(selected.status)&&<button className="run" disabled={busy} onClick={()=>execute(selected)}><Sparkles size={15}/> {selected.status==='executing'?'Continue workflow':'Run agents'}</button>}</div><p>{selected.description}</p>{notice&&<div className="notice">{notice}</div>}{selected.result_hash&&<div className="hash"><CheckCircle2 size={16}/> SHA-256 <code>{selected.result_hash}</code></div>}{result&&<><h4>Generated report</h4><pre>{String(result.report||'').replace(/\\([#*_])/g, '$1')}</pre><h4>Evidence sources</h4>{result.evidence?.map((s:any)=><a className="source" key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title||s.url} ↗</a>)}</>}</section>}
+ {selected&&<section className="panel detail"><div className="panel-head"><div><div className="eyebrow">TASK DETAIL</div><h3>{selected.title}</h3></div>{['created','failed','executing'].includes(selected.status)&&<button className="run" disabled={busy} onClick={()=>execute(selected)}><Sparkles size={15}/> {selected.status==='executing'?'Continue workflow':'Run agents'}</button>}</div><p>{selected.description}</p>{notice&&<div className="notice">{notice}</div>}{selected.result_hash&&<div className="hash"><CheckCircle2 size={16}/> SHA-256 <code>{selected.result_hash}</code></div>}{result&&<><h4>Generated report</h4><div className="report-body">{renderReport(String(result.report||''))}</div><h4>Evidence sources</h4>{result.evidence?.map((s:any)=><a className="source" key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title||s.url} ↗</a>)}</>}</section>}
  <section className="workflow"><div className="eyebrow">THE EXECUTION MODEL</div><div className="steps">{['Planner','Research','Analysis','Verification','Report'].map((s,i)=><div key={s}><small>0{i+1}</small><b>{s}</b></div>)}</div><p>Evidence and report content stay off-chain. Solana is used for task state, escrow custody and report commitments.</p></section><footer><span>AGENTMESH © 2026</span><span>BUILT FOR SOLANA · DEVNET ONLY</span></footer></main></div>
 }
