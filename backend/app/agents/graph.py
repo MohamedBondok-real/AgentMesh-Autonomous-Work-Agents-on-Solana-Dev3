@@ -83,7 +83,7 @@ TOPICS = [
         r"\breal.world assets?\b", r"\bRWAs?\b",
         r"\btokeni[sz](?:ed|ation|ing)\b.{0,90}\b(treasur(?:y|ies)|stocks?|shares?|bonds?|securities|funds?|commodit(?:y|ies)|real estate)\b",
         r"\b(?:real estate|treasury bills?|government bonds?|private credit)\s+(?:are |is )?tokeni[sz]ed\b",
-        r"\btokenized funds?\b",
+        r"\btokenized funds?\b", r"\bOndo(?: Finance)?\b", r"\bxStocks\b", r"\btokenized stocks?\b",
     ]),
     ("NFTs and digital ownership", [
         r"\bNFTs?\b", r"\bnon.fungible tokens?\b",
@@ -99,7 +99,7 @@ TOPICS = [
     ("Gaming and in-game assets", [
         r"\bblockchain gaming\b", r"\bon.chain games?\b",
         r"\bin.game (?:items?|assets?|currencies)\b", r"\bweb3 games?\b",
-        r"\bgaming\b", r"\bgame assets?\b",
+        r"\bgaming\b", r"\bgame assets?\b", r"\bStar Atlas\b", r"\bAurory\b", r"\bplay.to.earn\b", r"\bGameFi\b",
     ]),
     ("Developer and network infrastructure", [
         r"\bSolana validators?\b", r"\bRPC infrastructure\b", r"\bSolana RPC\b",
@@ -199,28 +199,35 @@ async def analyst(s):
         topic_groups = []
     else:
         groups = defaultdict(list)
+        unclassified_sources = []
         for index, item in enumerate(docs, start=1):
             title = clean_text(item.get("title") or "Untitled source", 180)
             url = item.get("url", "")
             sentences = analyst_evidence(item)
-            source_context = " ".join([
-                title, url, item.get("description") or "", item.get("markdown") or ""
-            ]).lower()
-            if "solana" not in source_context:
+            description_sentences = split_sentences(item.get("description") or "")
+            body = " ".join([item.get("description") or "", item.get("markdown") or ""])
+            source_context = " ".join([title, body]).lower()
+            if "solana" not in (source_context + " " + url.lower()):
+                unclassified_sources.append({"title": title, "url": url, "reason": "Solana relevance was not clear in extracted text"})
                 continue
 
+            assigned = False
             for label, patterns in TOPICS:
-                matches = [sentence for sentence in sentences if usable_excerpt(sentence, patterns)]
-                if not matches:
+                if not topic_match(source_context, patterns):
                     continue
-                # Prefer a readable, explanatory sentence rather than a short navigation snippet.
-                excerpt = min(matches, key=lambda value: abs(len(value) - 165))
-                content = " ".join([
-                    item.get("description") or "", item.get("markdown") or ""
-                ])
+                matches = [sentence for sentence in sentences if usable_excerpt(sentence, patterns)]
+                evidence_type = "body excerpt"
+                if matches:
+                    excerpt = min(matches, key=lambda value: abs(len(value) - 165))
+                else:
+                    fallback = [x for x in description_sentences if 35 <= len(x) <= 360]
+                    if not fallback:
+                        continue
+                    excerpt = fallback[0]
+                    evidence_type = "source description"
                 projects = [
                     name for name in PROJECTS.get(label, [])
-                    if re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", content, re.I)
+                    if re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", body, re.I)
                 ]
                 groups[label].append({
                     "source_index": index,
@@ -229,7 +236,15 @@ async def analyst(s):
                     "canonical_url": canonical_url(url),
                     "domain": source_domain(url),
                     "excerpt": excerpt,
+                    "evidence_type": evidence_type,
                     "projects": projects,
+                })
+                assigned = True
+            if not assigned:
+                unclassified_sources.append({
+                    "title": title,
+                    "url": url,
+                    "reason": "No sufficiently specific use-case text was extracted",
                 })
 
         topic_groups = []
@@ -273,7 +288,7 @@ async def analyst(s):
                 for entry in group["evidence"]:
                     evidence_lines.append(
                         f'- {entry["excerpt"]}\n'
-                        f'  Source: {entry["url"]}'
+                        f'  Evidence type: {entry.get("evidence_type", "body excerpt")} · Source: {entry["url"]}'
                     )
                 project_line = (
                     "**Projects explicitly mentioned in retrieved source text:** "
@@ -300,6 +315,17 @@ async def analyst(s):
                 f"The search returned {len(docs)} source record(s), but none contained sufficiently specific, "
                 "readable evidence for the current use-case categories. This is a search/content limitation, "
                 "not proof that these use cases do not exist."
+            )
+
+        if unclassified_sources:
+            unclassified_lines = [
+                f'- {entry["title"]} — {entry["url"]} ({entry["reason"]})'
+                for entry in unclassified_sources[:6]
+            ]
+            analysis += (
+                "\n\n## Unclassified sources\n"
+                "These records were retrieved but did not provide enough extracted text for a confident use-case assignment.\n"
+                + "\n".join(unclassified_lines)
             )
 
         analysis += (
