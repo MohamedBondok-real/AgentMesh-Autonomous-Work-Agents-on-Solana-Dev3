@@ -60,26 +60,26 @@ async def researcher(s):
 
 
 def clean_text(value, limit=420):
-    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    value = re.sub(r"\s+", " ", str(value or "")).strip()
     return value[:limit]
 
 
 TOPICS = [
     ("Payments and stablecoins", r"payment|stablecoin|cross.border|remittance|settlement|merchant"),
-    ("DeFi", r"\\bdefi\\b|decentralized finance|lending|borrowing|liquidity|automated market maker|\\bamm\\b|dex|decentralized exchange"),
-    ("Real-world asset tokenization", r"tokeniz|real.world asset|\\brwa\\b|treasury|tokenized asset"),
-    ("NFTs and digital ownership", r"\\bnft\\b|non.fungible|digital collectible|marketplace|compressed nft"),
-    ("DePIN", r"\\bdepin\\b|physical infrastructure|wireless network|mapping network|distributed compute"),
+    ("DeFi", r"\bdefi\b|decentralized finance|lending|borrowing|liquidity|automated market maker|\bamm\b|dex|decentralized exchange"),
+    ("Real-world asset tokenization", r"tokeniz|real.world asset|\brwa\b|treasury|tokenized asset"),
+    ("NFTs and digital ownership", r"\bnft\b|non.fungible|digital collectible|marketplace|compressed nft"),
+    ("DePIN", r"\bdepin\b|physical infrastructure|wireless network|mapping network|distributed compute"),
     ("Gaming", r"gaming|gamefi|play.to.earn|in.game asset|on.chain game"),
-    ("Developer and network infrastructure", r"validator|rpc|developer tooling|smart contract|\\bdapp\\b|infrastructure|network performance"),
+    ("Developer and network infrastructure", r"validator|rpc|developer tooling|smart contract|\bdapp\b|infrastructure|network performance"),
     ("Consumer and social applications", r"consumer app|social network|creator|loyalty|ticketing|messaging"),
 ]
 
 
 def split_sentences(text):
-    text = re.sub(r"(?m)^#{1,6}\\s*", "", text or "")
-    text = re.sub(r"(?m)^[-*]\\s+", "", text)
-    parts = re.split(r"(?<=[.!?])\\s+(?=[A-Z0-9])|\\n+", text)
+    text = re.sub(r"(?m)^#{1,6}\s*", "", text or "")
+    text = re.sub(r"(?m)^[-*]\s+", "", text)
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])|\n+", text)
     return [clean_text(x, 360) for x in parts if len(clean_text(x, 360)) >= 45]
 
 
@@ -99,7 +99,7 @@ async def analyst(s):
     docs = s.get("sources", [])
     if not docs:
         analysis = (
-            "## Research status\\n"
+            "## Research status\n"
             "No usable source records were returned. No ecosystem conclusions have been generated. "
             "Check the Firecrawl configuration or retry with a more specific query."
         )
@@ -154,14 +154,14 @@ async def analyst(s):
                 evidence_lines = []
                 for entry in group["evidence"]:
                     evidence_lines.append(
-                        f'- {entry["excerpt"]}\\n'
+                        f'- {entry["excerpt"]}\n'
                         f'  - Evidence: [{entry["title"]}]({entry["url"]})'
                     )
                 sections.append(
-                    f'### {group["topic"]}\\n'
+                    f'### {group["topic"]}\n'
                     f'The retrieved material explicitly mentions this area in {len(group["evidence"])} distinct excerpt(s). '
-                    "This indicates topic coverage in the collected sources, not market size, adoption, or success.\\n\\n"
-                    + "\\n".join(evidence_lines)
+                    "This indicates topic coverage in the collected sources, not market size, adoption, or success.\n\n"
+                    + "\n".join(evidence_lines)
                 )
             overview = (
                 f"The search returned {len(docs)} unique source(s), with excerpt-level mentions across "
@@ -169,31 +169,31 @@ async def analyst(s):
                 + ". Findings below are grouped by use case and linked to the exact source excerpt."
             )
             analysis = (
-                "## Executive overview\\n" + overview
-                + "\\n\\n## Use-case analysis\\n"
-                + "\\n\\n".join(sections)
+                "## Executive overview\n" + overview
+                + "\n\n## Use-case analysis\n"
+                + "\n\n".join(sections)
             )
         else:
             analysis = (
-                "## Executive overview\\n"
+                "## Executive overview\n"
                 f"The search returned {len(docs)} source(s), but their available excerpts did not contain enough "
                 "specific evidence to group into the supported use-case taxonomy. This is a retrieval limitation, "
                 "not evidence that the ecosystem lacks these use cases."
             )
 
         analysis += (
-            "\\n\\n## Source coverage\\n"
-            + "\\n".join(
+            "\n\n## Source coverage\n"
+            + "\n".join(
                 f'- [{x["title"]}]({x["url"]}) — '
                 + ("text excerpt available" if x["content_available"] else "metadata only")
                 for x in source_notes
             )
         )
         analysis += (
-            "\\n\\n## Evidence quality and open gaps\\n"
-            "- Topic groups are formed from keyword matches in retrieved source text; they are navigation aids, not semantic fact-checks.\\n"
-            "- Multiple excerpts from one publisher do not count as independent corroboration.\\n"
-            "- The search result set is a small sample and may omit important projects, contrary evidence, or recent developments.\\n"
+            "\n\n## Evidence quality and open gaps\n"
+            "- Topic groups are formed from keyword matches in retrieved source text; they are navigation aids, not semantic fact-checks.\n"
+            "- Multiple excerpts from one publisher do not count as independent corroboration.\n"
+            "- The search result set is a small sample and may omit important projects, contrary evidence, or recent developments.\n"
             "- No claims are made about transaction volume, user adoption, market share, security, or comparative performance unless a cited excerpt directly supports them."
         )
 
@@ -239,19 +239,19 @@ async def verifier(s):
 
 
 async def reporter(s):
-    source_lines = "\\n".join(
+    source_lines = "\n".join(
         f'- [{x.get("title") or "Source"}]({x.get("url")})'
         for x in s.get("sources", [])
     ) or "- No sources were retrieved."
     verification = s.get("verification", {})
     report = (
-        "# AgentMesh Rapid Research Report\\n\\n"
-        f"## Request\\n{s['request']}\\n\\n"
-        f"## Research findings\\n{s.get('analysis', 'No analysis available.')}\\n\\n"
-        f"## Verification status\\n**{verification.get('verdict', 'needs_review')}**\\n\\n"
-        f"{verification.get('note', '')}\\n\\n"
-        "## Sources\\n" + source_lines + "\\n\\n"
-        "## Methodology and limitations\\n"
+        "# AgentMesh Rapid Research Report\n\n"
+        f"## Request\n{s['request']}\n\n"
+        f"## Research findings\n{s.get('analysis', 'No analysis available.')}\n\n"
+        f"## Verification status\n**{verification.get('verdict', 'needs_review')}**\n\n"
+        f"{verification.get('note', '')}\n\n"
+        "## Sources\n" + source_lines + "\n\n"
+        "## Methodology and limitations\n"
         "Rapid mode uses a local planner, bounded concurrent web searches, deterministic grouping of retrieved source excerpts, "
         "and local URL/evidence-coverage checks. It does not require a generative-model API call. Topic classification is "
         "keyword-assisted and is not semantic fact verification. SHA-256 protects report integrity only; it does not prove "
