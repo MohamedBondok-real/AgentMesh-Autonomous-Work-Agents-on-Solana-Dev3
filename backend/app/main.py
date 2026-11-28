@@ -127,7 +127,7 @@ async def execute_step(task_id: str, db: Session = Depends(get_db)):
     try:
         output = await run_agent_stage(stage, state)
         state.update(output)
-        visible = public_events(output.get("events", []))
+        visible = public_events(output.get("events", [])[-1:])
         t.events = [
             *public_events(t.events),
             *visible,
